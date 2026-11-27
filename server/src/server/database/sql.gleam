@@ -78,7 +78,7 @@ pub fn update_player_decoder() -> decode.Decoder(UpdatePlayer) {
 }
 
 pub type AddGame {
-  AddGame(id: String, code: String, status: String)
+  AddGame(id: String, code: String, status: String, dice_state: String)
 }
 
 pub fn add_game(id id: String, code code: String, status status: String) {
@@ -89,7 +89,7 @@ INSERT INTO games (
 ) VALUES (
 	?, ?, ?
 )
-RETURNING id, code, status"
+RETURNING id, code, status, dice_state"
   #(
     sql,
     [dev.ParamString(id), dev.ParamString(code), dev.ParamString(status)],
@@ -101,15 +101,16 @@ pub fn add_game_decoder() -> decode.Decoder(AddGame) {
   use id <- decode.field(0, decode.string)
   use code <- decode.field(1, decode.string)
   use status <- decode.field(2, decode.string)
-  decode.success(AddGame(id:, code:, status:))
+  use dice_state <- decode.field(3, decode.string)
+  decode.success(AddGame(id:, code:, status:, dice_state:))
 }
 
 pub type GetGames {
-  GetGames(id: String, code: String, status: String)
+  GetGames(id: String, code: String, status: String, dice_state: String)
 }
 
 pub fn get_games() {
-  let sql = "SELECT id, code, status FROM games"
+  let sql = "SELECT id, code, status, dice_state FROM games"
   #(sql, [], get_games_decoder())
 }
 
@@ -117,16 +118,17 @@ pub fn get_games_decoder() -> decode.Decoder(GetGames) {
   use id <- decode.field(0, decode.string)
   use code <- decode.field(1, decode.string)
   use status <- decode.field(2, decode.string)
-  decode.success(GetGames(id:, code:, status:))
+  use dice_state <- decode.field(3, decode.string)
+  decode.success(GetGames(id:, code:, status:, dice_state:))
 }
 
 pub type GetGameWithCode {
-  GetGameWithCode(id: String, code: String, status: String)
+  GetGameWithCode(id: String, code: String, status: String, dice_state: String)
 }
 
 pub fn get_game_with_code(code code: String) {
   let sql =
-    "SELECT id, code, status FROM games
+    "SELECT id, code, status, dice_state FROM games
 WHERE code = ?"
   #(sql, [dev.ParamString(code)], get_game_with_code_decoder())
 }
@@ -135,7 +137,8 @@ pub fn get_game_with_code_decoder() -> decode.Decoder(GetGameWithCode) {
   use id <- decode.field(0, decode.string)
   use code <- decode.field(1, decode.string)
   use status <- decode.field(2, decode.string)
-  decode.success(GetGameWithCode(id:, code:, status:))
+  use dice_state <- decode.field(3, decode.string)
+  decode.success(GetGameWithCode(id:, code:, status:, dice_state:))
 }
 
 pub type GetAllGameCodes {
@@ -153,18 +156,27 @@ pub fn get_all_game_codes_decoder() -> decode.Decoder(GetAllGameCodes) {
 }
 
 pub type UpdateGame {
-  UpdateGame(id: String, code: String, status: String)
+  UpdateGame(id: String, code: String, status: String, dice_state: String)
 }
 
-pub fn update_game(status status: String, code code: String) {
+pub fn update_game(
+  status status: String,
+  dice_state dice_state: String,
+  code code: String,
+) {
   let sql =
     "UPDATE games
-SET status = ?
+SET status = ?,
+dice_state = ?
 WHERE code = ?
-RETURNING id, code, status"
+RETURNING id, code, status, dice_state"
   #(
     sql,
-    [dev.ParamString(status), dev.ParamString(code)],
+    [
+      dev.ParamString(status),
+      dev.ParamString(dice_state),
+      dev.ParamString(code),
+    ],
     update_game_decoder(),
   )
 }
@@ -173,7 +185,66 @@ pub fn update_game_decoder() -> decode.Decoder(UpdateGame) {
   use id <- decode.field(0, decode.string)
   use code <- decode.field(1, decode.string)
   use status <- decode.field(2, decode.string)
-  decode.success(UpdateGame(id:, code:, status:))
+  use dice_state <- decode.field(3, decode.string)
+  decode.success(UpdateGame(id:, code:, status:, dice_state:))
+}
+
+pub type UpdateGameStatus {
+  UpdateGameStatus(id: String, code: String, status: String, dice_state: String)
+}
+
+pub fn update_game_status(status status: String, code code: String) {
+  let sql =
+    "UPDATE games
+SET status = ?
+WHERE code = ?
+RETURNING id, code, status, dice_state"
+  #(
+    sql,
+    [dev.ParamString(status), dev.ParamString(code)],
+    update_game_status_decoder(),
+  )
+}
+
+pub fn update_game_status_decoder() -> decode.Decoder(UpdateGameStatus) {
+  use id <- decode.field(0, decode.string)
+  use code <- decode.field(1, decode.string)
+  use status <- decode.field(2, decode.string)
+  use dice_state <- decode.field(3, decode.string)
+  decode.success(UpdateGameStatus(id:, code:, status:, dice_state:))
+}
+
+pub type UpdateGameDiceState {
+  UpdateGameDiceState(
+    id: String,
+    code: String,
+    status: String,
+    dice_state: String,
+  )
+}
+
+pub fn update_game_dice_state(
+  dice_state dice_state: String,
+  code code: String,
+) {
+  let sql =
+    "UPDATE games
+SET dice_state = ?
+WHERE code = ?
+RETURNING id, code, status, dice_state"
+  #(
+    sql,
+    [dev.ParamString(dice_state), dev.ParamString(code)],
+    update_game_dice_state_decoder(),
+  )
+}
+
+pub fn update_game_dice_state_decoder() -> decode.Decoder(UpdateGameDiceState) {
+  use id <- decode.field(0, decode.string)
+  use code <- decode.field(1, decode.string)
+  use status <- decode.field(2, decode.string)
+  use dice_state <- decode.field(3, decode.string)
+  decode.success(UpdateGameDiceState(id:, code:, status:, dice_state:))
 }
 
 pub type AddPlayerGame {

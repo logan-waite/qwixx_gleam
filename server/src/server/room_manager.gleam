@@ -7,7 +7,7 @@ import gleam/otp/supervision
 import sqlight
 
 import server/room
-import shared/game.{type Game, type GameCode}
+import shared/game.{type Game}
 
 pub type Message {
   GetOrStartRoom(
@@ -15,12 +15,12 @@ pub type Message {
     db_conn: sqlight.Connection,
     reply_to: Subject(Result(Subject(room.Message), Nil)),
   )
-  GetRoom(code: GameCode, reply_to: Subject(Result(Subject(room.Message), Nil)))
+  GetRoom(code: String, reply_to: Subject(Result(Subject(room.Message), Nil)))
 }
 
 pub type State {
   State(
-    rooms: Dict(GameCode, Subject(room.Message)),
+    rooms: Dict(String, Subject(room.Message)),
     factory_name: Name(
       factory_supervisor.Message(
         #(Game, sqlight.Connection),
@@ -67,7 +67,7 @@ pub fn get_or_start_room(
 
 pub fn get_room(
   manager: Subject(Message),
-  code: GameCode,
+  code: String,
 ) -> Result(Subject(room.Message), Nil) {
   process.call(manager, 5000, GetRoom(code, _))
 }

@@ -44,7 +44,20 @@ SELECT code from games;
 
 -- name: UpdateGame :one
 UPDATE games
+SET status = ?,
+dice_state = ?
+WHERE code = ?
+RETURNING *;
+
+-- name: UpdateGameStatus :one
+UPDATE games
 SET status = ?
+WHERE code = ?
+RETURNING *;
+
+-- name: UpdateGameDiceState :one
+UPDATE games
+SET dice_state = ?
 WHERE code = ?
 RETURNING *;
 

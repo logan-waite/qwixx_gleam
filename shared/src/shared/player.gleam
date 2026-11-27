@@ -20,7 +20,7 @@ pub type PlayerGame {
     id: Uuid,
     player_id: Uuid,
     name: Option(String),
-    game_code: game.GameCode,
+    game_code: String,
     joined: Timestamp,
     ready: Bool,
     // red bitmask
@@ -35,7 +35,7 @@ pub type PlayerGame {
   )
 }
 
-pub fn new_player_game(player: Player, game_code: game.GameCode) -> PlayerGame {
+pub fn new_player_game(player: Player, game_code: String) -> PlayerGame {
   PlayerGame(
     id: uuid.nil,
     player_id: player.id,

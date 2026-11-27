@@ -513,13 +513,17 @@ fn handle_app_event(
       }
       #(None, state)
     }
-    events.RollDice -> #(
-      Some(
-        roll_dice()
-        |> events.UpdatedDiceState,
-      ),
-      state,
-    )
+    events.UserRolledDice(game_code) -> {
+      io.println("user rolled dice?")
+      case room_manager.get_room(state.room_manager, game_code) {
+        Ok(room_subject) -> process.send(room_subject, room.RollDice)
+        Error(Nil) -> {
+          io.println("no room to get, need to reconnect")
+          todo as "need to figure out how to reconnect to missing room"
+        }
+      }
+      #(None, state)
+    }
     events.PlayerUpdatedPlayerGame(updated_player_game) -> #(
       Some(events.NoOp),
       state,
@@ -527,14 +531,4 @@ fn handle_app_event(
     _ -> #(None, state)
   }
 }
-
 // Business Logic
-fn roll_dice() -> DiceState {
-  let red = Die(locked: False, value: int.random(6) + 1)
-  let yellow = Die(locked: False, value: int.random(6) + 1)
-  let blue = Die(locked: False, value: int.random(6) + 1)
-  let green = Die(locked: False, value: int.random(6) + 1)
-  let white_1 = Die(locked: False, value: int.random(6) + 1)
-  let white_2 = Die(locked: False, value: int.random(6) + 1)
-  DiceState(red:, yellow:, blue:, green:, white_1:, white_2:)
-}

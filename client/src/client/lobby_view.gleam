@@ -25,11 +25,11 @@ import shared/player.{type Player, type PlayerGame, Player, PlayerGame} as app_p
 // Model -----------------------------------------
 // -----------------------------------------------
 pub type Model {
-  Model(temp_name: String, player_games: List(PlayerGame))
+  Model(temp_name: String)
 }
 
 pub fn new_model() {
-  Model(temp_name: "", player_games: [])
+  Model(temp_name: "")
 }
 
 pub fn init(context: Context, model: Model) -> #(Context, Model, Effect(Msg)) {
@@ -59,7 +59,7 @@ pub type Msg {
   ServerReturnedGame(Result(Game, rsvp.Error(String)))
   ServerReturnedPlayerGame(Result(PlayerGame, rsvp.Error(String)))
   ServerCreatedPlayerGame(Result(PlayerGame, rsvp.Error(String)))
-  WsEffect(app_events.AppEvent)
+  UserSentEvent(app_events.AppEvent)
 }
 
 pub fn update(
@@ -161,7 +161,7 @@ pub fn update(
         }
       }
     }
-    WsEffect(app_event) -> {
+    UserSentEvent(app_event) -> {
       #(context, model, shared.send_event(context.ws, app_event))
     }
   }
@@ -210,10 +210,10 @@ pub fn handle_app_event(
   event: app_events.AppEvent,
 ) {
   case event {
-    app_events.UpdatePlayerList(player_games) -> {
+    app_events.UpdatePlayerList(players) -> {
       io.println("updated player list")
-      let new_model = Model(..model, player_games:)
-      #(context, new_model, effect.none())
+      let new_context = Context(..context, players:)
+      #(new_context, model, effect.none())
     }
     app_events.GameStarted(game) -> {
       io.println("game started")
@@ -237,7 +237,7 @@ pub fn view(context: Context, model: Model) -> Element(Msg) {
     None -> "Guest"
   }
   let sorted_players =
-    model.player_games
+    context.players
     |> list.sort(fn(a, b) { timestamp.compare(a.joined, b.joined) })
   let host = sorted_players |> list.first |> result.unwrap(context.player_game)
   let all_players_ready =
@@ -281,7 +281,7 @@ pub fn view(context: Context, model: Model) -> Element(Msg) {
                 [
                   attr.disabled(!all_players_ready),
                   event.on_click(
-                    WsEffect(app_events.TriggerGameStart(context.game.code)),
+                    UserSentEvent(app_events.TriggerGameStart(context.game.code)),
                   ),
                 ],
                 [html.text("start game")],
@@ -310,7 +310,7 @@ fn player_name(player_game: PlayerGame, player_id: Uuid) -> Element(Msg) {
         html.button(
           [
             event.on_click(
-              WsEffect(app_events.UpdatePlayerGame(
+              UserSentEvent(app_events.UpdatePlayerGame(
                 PlayerGame(..player_game, ready: !player_game.ready),
               )),
             ),

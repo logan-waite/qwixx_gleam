@@ -1,4 +1,6 @@
+import gleam/dynamic/decode
 import gleam/io
+import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -9,7 +11,8 @@ import youid/uuid
 
 import server/database/parrot
 import server/database/sql
-import shared/game.{type Game, type GameCode, type GameStatus, Game} as app_game
+import shared/dice.{type DiceState, DiceState}
+import shared/game.{type Game, type GameStatus, Game} as app_game
 import shared/player.{type Player, type PlayerGame, Player, PlayerGame}
 import shared/utils
 
@@ -110,7 +113,7 @@ pub fn add_player_game(
 
 pub fn get_player_game(
   player_id player_id: String,
-  game_code game_code: GameCode,
+  game_code game_code: String,
   db_conn db_conn: sqlight.Connection,
 ) {
   let sql_params = sql.get_player_game(player_id, game_code)
@@ -167,7 +170,7 @@ pub fn update_player_game(
 }
 
 pub fn get_game_players(
-  game_code game_code: GameCode,
+  game_code game_code: String,
   db_conn db_conn: sqlight.Connection,
 ) {
   let sql_params = sql.get_player_games_with_game_code(game_code)
@@ -184,7 +187,7 @@ pub fn get_game_players(
 
 pub fn update_game_player_ready(
   status status: Bool,
-  game_code game_code: GameCode,
+  game_code game_code: String,
   db_conn db_conn: sqlight.Connection,
 ) {
   let sql_params = sql.set_all_player_ready_status(status, game_code)
@@ -246,7 +249,7 @@ fn generate_unique_game_code(existing_codes: List(String)) {
 }
 
 pub fn get_game_by_code(
-  code code: GameCode,
+  code code: String,
   db_conn db_conn: sqlight.Connection,
 ) {
   let sql_params = sql.get_game_with_code(code)
@@ -263,17 +266,58 @@ pub fn get_game_by_code(
 
 pub fn update_game(
   status status: GameStatus,
-  code code: GameCode,
+  dice_state dice_state: DiceState,
+  code code: String,
   db_conn db_conn: sqlight.Connection,
 ) {
   let status_string = app_game.game_status_to_string(status)
-  let sql_params = sql.update_game(status: status_string, code: code)
+  let dice_state_string =
+    dice.dice_state_to_json(dice_state) |> json.to_string()
+  let sql_params =
+    sql.update_game(status: status_string, dice_state: dice_state_string, code:)
   case parrot.run_query(sql_params, db_conn) {
     Ok(rows) -> {
       rows |> list.map(update_game__game) |> utils.unwrap_list()
     }
     Error(err) -> {
-      let error = "db error in db.get_game_with_code: " <> string.inspect(err)
+      let error = "db error in db.update_game: " <> string.inspect(err)
+      Error(error)
+    }
+  }
+}
+
+pub fn update_game_status(
+  status status: GameStatus,
+  code code: String,
+  db_conn db_conn: sqlight.Connection,
+) {
+  let status_string = app_game.game_status_to_string(status)
+  let sql_params = sql.update_game_status(status: status_string, code:)
+  case parrot.run_query(sql_params, db_conn) {
+    Ok(rows) -> {
+      rows |> list.map(update_game_status__game) |> utils.unwrap_list()
+    }
+    Error(err) -> {
+      let error = "db error in db.update_game_status: " <> string.inspect(err)
+      Error(error)
+    }
+  }
+}
+
+pub fn update_game_dice_state(
+  dice_state dice_state: DiceState,
+  code code: String,
+  db_conn db_conn: sqlight.Connection,
+) {
+  let dice_state = dice.dice_state_to_json(dice_state) |> json.to_string()
+  let sql_params = sql.update_game_dice_state(dice_state:, code:)
+  case parrot.run_query(sql_params, db_conn) {
+    Ok(rows) -> {
+      rows |> list.map(update_game_dice_state__game) |> utils.unwrap_list()
+    }
+    Error(err) -> {
+      let error =
+        "db error in db.update_game_dice_state: " <> string.inspect(err)
       Error(error)
     }
   }
@@ -303,7 +347,7 @@ fn update_player__player(update_player: sql.UpdatePlayer) -> Player {
 fn add_player_game__player_game(
   add_player_game: sql.AddPlayerGame,
   name: Option(String),
-  game_code: app_game.GameCode,
+  game_code: String,
 ) {
   let sql.AddPlayerGame(
     id:,
@@ -385,7 +429,7 @@ fn get_player_game__player_game(
 fn update_player_game__player_game(
   add_player_game: sql.UpdatePlayerGame,
   name: Option(String),
-  game_code: app_game.GameCode,
+  game_code: String,
 ) {
   let sql.UpdatePlayerGame(
     id:,
@@ -465,29 +509,48 @@ fn get_player_game_with_game_code__player_game(
 }
 
 fn add_game__game(add_game: sql.AddGame) -> Game {
-  let sql.AddGame(id:, code:, status:) = add_game
-  let assert Ok(game_id) = uuid.from_string(id)
-  let status = status |> app_game.game_status_from_string()
-  Game(id: game_id, code:, status:)
+  let sql.AddGame(id:, code:, status:, dice_state:) = add_game
+  make_game(id:, code:, status:, dice_state:)
 }
 
 fn update_game__game(update_game: sql.UpdateGame) -> Game {
-  let sql.UpdateGame(id:, code:, status:) = update_game
+  let sql.UpdateGame(id:, code:, status:, dice_state:) = update_game
+  make_game(id:, code:, status:, dice_state:)
+}
+
+fn update_game_status__game(update_game: sql.UpdateGameStatus) -> Game {
+  let sql.UpdateGameStatus(id:, code:, status:, dice_state:) = update_game
+  make_game(id:, code:, status:, dice_state:)
+}
+
+fn update_game_dice_state__game(update_game: sql.UpdateGameDiceState) -> Game {
+  let sql.UpdateGameDiceState(id:, code:, status:, dice_state:) = update_game
+  make_game(id:, code:, status:, dice_state:)
+}
+
+fn make_game(
+  id id: String,
+  code code: String,
+  status status: String,
+  dice_state dice_state: String,
+) -> Game {
   let assert Ok(game_id) = id |> uuid.from_string()
   let status = status |> app_game.game_status_from_string()
-  Game(id: game_id, code:, status:)
+  let assert Ok(dice_state) = json.parse(dice_state, dice.dice_state_decoder())
+  Game(id: game_id, code:, status:, dice_state:)
 }
 
 fn get_all_game_codes__game_code(
   get_all_game_codes: sql.GetAllGameCodes,
-) -> GameCode {
+) -> String {
   let sql.GetAllGameCodes(code:) = get_all_game_codes
   code
 }
 
 fn get_game_with_code__game(get_game: sql.GetGameWithCode) -> Game {
-  let sql.GetGameWithCode(id:, code:, status:) = get_game
+  let sql.GetGameWithCode(id:, code:, status:, dice_state:) = get_game
   let assert Ok(game_id) = uuid.from_string(id)
   let status = status |> app_game.game_status_from_string()
-  Game(id: game_id, code:, status:)
+  let assert Ok(dice_state) = json.parse(dice_state, dice.dice_state_decoder())
+  Game(id: game_id, code:, status:, dice_state:)
 }

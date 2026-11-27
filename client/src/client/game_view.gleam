@@ -1,6 +1,8 @@
 import gleam/float
 import gleam/int
+import gleam/io
 import gleam/list
+import gleam/option
 import gleam/string
 import lustre/attribute as attr
 import lustre/effect.{type Effect}
@@ -32,6 +34,7 @@ pub fn new_model() {
 pub type Msg {
   UserRolledDice
   UserToggledScoreBox(String)
+  UserSentEvent(app_events.AppEvent)
 }
 
 pub fn update(
@@ -43,11 +46,17 @@ pub fn update(
     UserRolledDice -> #(
       context,
       model,
-      shared.send_event(context.ws, app_events.RollDice),
+      shared.send_event(
+        context.ws,
+        app_events.UserRolledDice(context.game.code),
+      ),
     )
     UserToggledScoreBox(value) -> {
       let player_game = update_player_game(context.player_game, value)
       #(Context(..context, player_game:), model, effect.none())
+    }
+    UserSentEvent(app_event) -> {
+      #(context, model, shared.send_event(context.ws, app_event))
     }
   }
 }
@@ -74,14 +83,55 @@ fn update_player_game(player_game: PlayerGame, value: String) {
   player_game
 }
 
+// websocket messages ---------------------------
+pub fn handle_app_event(
+  context: Context,
+  model: Model,
+  event: app_events.AppEvent,
+) {
+  case event {
+    app_events.RoomUpdatedGame(game) -> {
+      io.println("room got updaterd?")
+      #(Context(..context, game:), model, effect.none())
+    }
+    _ -> {
+      io.println("not handling this ")
+      #(context, model, effect.none())
+    }
+  }
+}
+
 // -----------------------------------------------
 // View ------------------------------------------
 // -----------------------------------------------
 
 pub fn view(context: Context, model: Model) -> Element(Msg) {
+  let game_code = context.game.code
   html.div([], [
-    html.button([event.on_click(UserRolledDice)], [html.text("Roll Dice")]),
-    dice_tray(context.game.dice_state),
+    html.div(
+      [],
+      list.map(context.players, fn(player_game) {
+        let ready_emoji = case player_game.ready {
+          True -> "✅"
+          False -> "❎"
+        }
+        html.span([], [
+          html.text(option.unwrap(player_game.name, "Guest")),
+          html.text(ready_emoji),
+        ])
+      }),
+    ),
+    html.div([attr.style("border", "1px solid blue")], [
+      html.button(
+        [
+          event.on_click(UserSentEvent(app_events.UserRolledDice(game_code))),
+        ],
+        [
+          html.text("Roll Dice"),
+        ],
+      ),
+      dice_tray(context.game.dice_state),
+    ]),
     score_card(context.player_game),
   ])
 }

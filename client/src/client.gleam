@@ -85,7 +85,14 @@ fn init(_) -> #(Model, Effect(Msg)) {
   ]
 
   let context =
-    Context(ws: None, player:, current_route: route, game:, player_game:)
+    Context(
+      ws: None,
+      player:,
+      current_route: route,
+      game:,
+      player_game:,
+      players: [],
+    )
 
   #(
     Model(
@@ -258,6 +265,15 @@ fn handle_app_event(event: AppEvent, model: Model) -> #(Model, Effect(Msg)) {
       #(
         Model(..model, context:, lobby_model:),
         lobby_effect |> effect.map(LobbyViewMsg),
+      )
+    }
+    RouteGame(_code) -> {
+      let #(context, game_model, game_effect) =
+        game_view.handle_app_event(model.context, model.game_model, event)
+
+      #(
+        Model(..model, context:, game_model:),
+        game_effect |> effect.map(GameViewMsg),
       )
     }
     _ -> {

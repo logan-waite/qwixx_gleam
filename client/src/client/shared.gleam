@@ -21,6 +21,7 @@ pub type Context {
     current_route: Route,
     game: Game,
     player_game: PlayerGame,
+    players: List(PlayerGame),
   )
 }
 

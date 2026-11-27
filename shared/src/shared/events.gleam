@@ -6,7 +6,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 
 import shared/dice.{type DiceState}
-import shared/game.{type Game, type GameCode} as app_game
+import shared/game.{type Game} as app_game
 import shared/player.{type Player, type PlayerGame}
 
 // {
@@ -20,10 +20,11 @@ pub type AppEvent {
   JoinGame(Game, PlayerGame)
   UpdatePlayerGame(PlayerGame)
   UpdatePlayerList(List(PlayerGame))
-  TriggerGameStart(GameCode)
+  TriggerGameStart(String)
   GameStarted(Game)
+  UserRolledDice(String)
+  RoomUpdatedGame(Game)
   // Legacy
-  RollDice
   UpdatedDiceState(DiceState)
   PlayerUpdatedPlayerGame(PlayerGame)
   // App Status
@@ -60,7 +61,11 @@ pub fn event_to_json(event: AppEvent) -> json.Json {
       to_event("trigger-game-start", Some(json.string(game_code)))
     GameStarted(game) ->
       to_event("game-started", Some(app_game.game_to_json(game)))
-    RollDice -> to_event("roll-dice", None)
+    UserRolledDice(game_code) -> {
+      to_event("user-rolled-dice", Some(json.string(game_code)))
+    }
+    RoomUpdatedGame(game) ->
+      to_event("room-updated-game", Some(app_game.game_to_json(game)))
     UpdatedDiceState(dice_state) ->
       to_event("updated-dice-state", Some(dice.dice_state_to_json(dice_state)))
     PlayerUpdatedPlayerGame(player_game) ->
@@ -112,8 +117,16 @@ pub fn event_decoder() -> decode.Decoder(AppEvent) {
       use game <- decode.field("data", app_game.game_decoder())
       decode.success(GameStarted(game))
     }
+    "user-rolled-dice" -> {
+      use game_code <- decode.field("data", decode.string)
+
+      decode.success(UserRolledDice(game_code))
+    }
+    "room-updated-game" -> {
+      use game <- decode.field("data", app_game.game_decoder())
+      decode.success(RoomUpdatedGame(game))
+    }
     // Legacy
-    "roll-dice" -> decode.success(RollDice)
     "updated-dice-state" -> {
       use dice_state <- decode.field("data", dice.dice_state_decoder())
       decode.success(UpdatedDiceState(dice_state))

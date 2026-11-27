@@ -1,11 +1,13 @@
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Subject}
+import gleam/int
 import gleam/io
 import gleam/option.{None, Some}
 import gleam/otp/actor
 import gleam/result
 import gleam/string
 import server/database/db
+import shared/dice
 import sqlight
 import youid/uuid.{type Uuid}
 
@@ -35,11 +37,11 @@ pub type GameRoom {
 }
 
 pub type Message {
-  // join/leave with game code
   Join(PlayerGame, Subject(Message))
   Leave(PlayerGame)
   PlayerUpdated(PlayerGame)
   StartGame
+  RollDice
   Broadcast(app_events.AppEvent)
   GameEnded
 }
@@ -114,12 +116,13 @@ fn handle_message(game_room: GameRoom, message: Message) {
     }
     StartGame -> {
       // To start a game:
-      // set game status to "in progress"
+      // set game status to "in progress" and set the dice state to default
       // set all player ready to False (db and local state)
 
       let db_result =
         db.update_game(
           app_game.InProgress,
+          dice.new_dice_state(),
           game_room.state.code,
           game_room.db_conn,
         )
@@ -150,6 +153,40 @@ fn handle_message(game_room: GameRoom, message: Message) {
             game_room.subjects,
           )
           broadcast(app_events.GameStarted(game_room.state), game_room.subjects)
+          actor.continue(updated_game)
+        }
+        Error(err) -> {
+          io.println("error saving to db: " <> err)
+          actor.continue(game_room)
+        }
+      }
+    }
+    RollDice -> {
+      io.println("rolling dice!")
+      let red = dice.Die(locked: False, value: int.random(6) + 1)
+      let yellow = dice.Die(locked: False, value: int.random(6) + 1)
+      let blue = dice.Die(locked: False, value: int.random(6) + 1)
+      let green = dice.Die(locked: False, value: int.random(6) + 1)
+      let white_1 = dice.Die(locked: False, value: int.random(6) + 1)
+      let white_2 = dice.Die(locked: False, value: int.random(6) + 1)
+      let dice_state =
+        dice.DiceState(red:, yellow:, blue:, green:, white_1:, white_2:)
+
+      let db_result =
+        db.update_game_dice_state(
+          dice_state,
+          game_room.state.code,
+          game_room.db_conn,
+        )
+        |> result.try(fn(maybe_game) {
+          option.to_result(maybe_game, "No game found to update")
+        })
+
+      case db_result {
+        Ok(game) -> {
+          let state = Game(..game_room.state, dice_state: game.dice_state)
+          let updated_game = GameRoom(..game_room, state:)
+          broadcast(app_events.RoomUpdatedGame(state), game_room.subjects)
           actor.continue(updated_game)
         }
         Error(err) -> {

@@ -211,17 +211,14 @@ pub fn handle_app_event(
 ) {
   case event {
     app_events.UpdatePlayerList(players) -> {
-      io.println("updated player list")
       let new_context = Context(..context, players:)
       #(new_context, model, effect.none())
     }
     app_events.GameStarted(game) -> {
-      io.println("game started")
       let new_context = Context(..context, current_route: RouteGame(game.code))
-      #(new_context, model, modem.push("game/" <> game.code, None, None))
+      #(new_context, model, modem.push("/game/" <> game.code, None, None))
     }
     _ -> {
-      io.println("not handling this")
       #(context, model, effect.none())
     }
   }
@@ -281,7 +278,7 @@ pub fn view(context: Context, model: Model) -> Element(Msg) {
                 [
                   attr.disabled(!all_players_ready),
                   event.on_click(
-                    UserSentEvent(app_events.TriggerGameStart(context.game.code)),
+                    UserSentEvent(app_events.UserStartedGame(context.game.code)),
                   ),
                 ],
                 [html.text("start game")],

@@ -67,15 +67,6 @@ pub fn supervised(room_manager_name: process.Name(room_manager.Message)) {
             let selector = process.new_selector() |> process.select(outgoing)
 
             let ws_state = WebSocketState(..ws_state, subject: Some(outgoing))
-            // let _ =
-            //   mist.send_text_frame(
-            //     conn,
-            //     events.event_to_text(events.ServerConnected),
-            //   )
-            io.println(
-              "on_init return value: "
-              <> string.inspect(#(ws_state, Some(selector))),
-            )
             #(ws_state, Some(selector))
           },
           on_close: fn(_state) { io.println("closing ws connection") },
@@ -468,7 +459,6 @@ fn handle_app_event(
   case event {
     events.JoinGame(game, player_game) -> {
       // now we join the game room using the subject in the state
-
       let subject = case state.subject {
         Some(sub) -> sub
         None -> panic as "We need a subject from on_init to send messages to!"
@@ -491,37 +481,19 @@ fn handle_app_event(
     }
     events.UpdatePlayerGame(player_game) -> {
       // Update database
-      let player = Player(name: player_game.name, id: player_game.player_id)
-      case room_manager.get_room(state.room_manager, player_game.game_code) {
-        Ok(room_subject) -> {
-          process.send(room_subject, room.PlayerUpdated(player_game))
-        }
-        Error(Nil) -> {
-          io.println("no room to get, need to reconnect")
-          todo as "need to figure out how to reconnect to missing room"
-        }
-      }
+      forward_event(
+        room.PlayerUpdated(player_game),
+        player_game.game_code,
+        state,
+      )
       #(None, state)
     }
-    events.TriggerGameStart(game_code) -> {
-      case room_manager.get_room(state.room_manager, game_code) {
-        Ok(room_subject) -> process.send(room_subject, room.StartGame)
-        Error(Nil) -> {
-          io.println("no room to get, need to reconnect")
-          todo as "need to figure out how to reconnect to missing room"
-        }
-      }
+    events.UserStartedGame(game_code) -> {
+      forward_event(room.StartGame, game_code, state)
       #(None, state)
     }
     events.UserRolledDice(game_code) -> {
-      io.println("user rolled dice?")
-      case room_manager.get_room(state.room_manager, game_code) {
-        Ok(room_subject) -> process.send(room_subject, room.RollDice)
-        Error(Nil) -> {
-          io.println("no room to get, need to reconnect")
-          todo as "need to figure out how to reconnect to missing room"
-        }
-      }
+      forward_event(room.RollDice, game_code, state)
       #(None, state)
     }
     events.PlayerUpdatedPlayerGame(updated_player_game) -> #(
@@ -531,4 +503,17 @@ fn handle_app_event(
     _ -> #(None, state)
   }
 }
-// Business Logic
+
+fn forward_event(
+  event: room.Message,
+  game_code: String,
+  state: WebSocketState,
+) {
+  case room_manager.get_room(state.room_manager, game_code) {
+    Ok(room_subject) -> process.send(room_subject, event)
+    Error(Nil) -> {
+      io.println("no room to get, need to reconnect")
+      todo as "need to figure out how to reconnect to missing room"
+    }
+  }
+}

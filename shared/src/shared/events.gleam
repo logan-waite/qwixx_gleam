@@ -20,7 +20,7 @@ pub type AppEvent {
   JoinGame(Game, PlayerGame)
   UpdatePlayerGame(PlayerGame)
   UpdatePlayerList(List(PlayerGame))
-  TriggerGameStart(String)
+  UserStartedGame(String)
   GameStarted(Game)
   UserRolledDice(String)
   RoomUpdatedGame(Game)
@@ -57,8 +57,8 @@ pub fn event_to_json(event: AppEvent) -> json.Json {
         "update-player-list",
         Some(json.array(player_games, player.player_game_to_json)),
       )
-    TriggerGameStart(game_code) ->
-      to_event("trigger-game-start", Some(json.string(game_code)))
+    UserStartedGame(game_code) ->
+      to_event("user-started-game", Some(json.string(game_code)))
     GameStarted(game) ->
       to_event("game-started", Some(app_game.game_to_json(game)))
     UserRolledDice(game_code) -> {
@@ -108,10 +108,10 @@ pub fn event_decoder() -> decode.Decoder(AppEvent) {
 
       decode.success(UpdatePlayerList(player_games))
     }
-    "trigger-game-start" -> {
+    "user-started-game" -> {
       use game_code <- decode.field("data", decode.string)
 
-      decode.success(TriggerGameStart(game_code))
+      decode.success(UserStartedGame(game_code))
     }
     "game-started" -> {
       use game <- decode.field("data", app_game.game_decoder())

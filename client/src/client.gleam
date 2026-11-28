@@ -178,6 +178,14 @@ fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
             lobby_effect |> effect.map(LobbyViewMsg),
           )
         }
+        RouteGame(_code) -> {
+          let #(context, game_model, game_effect) =
+            game_view.init(context, model.game_model)
+          #(
+            Model(..model, context:, game_model:),
+            game_effect |> effect.map(GameViewMsg),
+          )
+        }
         _ -> #(Model(..model, context:), effect.none())
       }
     }

@@ -2,17 +2,21 @@ import gleam/float
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option
+import gleam/option.{None}
 import gleam/string
 import lustre/attribute as attr
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
 import lustre/event
+import modem
+import rsvp
+import youid/uuid.{type Uuid}
 
-import client/shared.{type Context, Context}
+import client/shared.{type Context, Context, Game as RouteGame}
 import shared/dice
 import shared/events as app_events
+import shared/game.{type Game} as app_game
 import shared/player.{type PlayerGame, PlayerGame} as app_player
 
 // -----------------------------------------------
@@ -27,6 +31,20 @@ pub fn new_model() {
   Model
 }
 
+pub fn init(context: Context, model: Model) -> #(Context, Model, Effect(Msg)) {
+  let game_code = case context.current_route {
+    RouteGame(code) -> code
+    _ -> panic as "on game page without have a game route"
+  }
+  let effect =
+    rsvp.get(
+      "/api/game/" <> game_code,
+      rsvp.expect_json(app_game.game_decoder(), ServerReturnedGame),
+    )
+
+  #(context, model, effect)
+}
+
 // -----------------------------------------------
 // Update ----------------------------------------
 // -----------------------------------------------
@@ -35,6 +53,8 @@ pub type Msg {
   UserRolledDice
   UserToggledScoreBox(String)
   UserSentEvent(app_events.AppEvent)
+  ServerReturnedGame(Result(Game, rsvp.Error(String)))
+  ServerReturnedPlayerGame(Result(PlayerGame, rsvp.Error(String)))
 }
 
 pub fn update(
@@ -58,7 +78,47 @@ pub fn update(
     UserSentEvent(app_event) -> {
       #(context, model, shared.send_event(context.ws, app_event))
     }
+    ServerReturnedGame(req_result) -> {
+      case req_result {
+        Ok(game) -> {
+          let new_context = Context(..context, game:)
+          let get_player_game_effect =
+            get_player_game(context.player.id, game.code)
+          #(new_context, model, get_player_game_effect)
+        }
+        Error(err) -> {
+          io.println("no game with this code, go back to start")
+          #(context, model, modem.push("/", None, None))
+        }
+      }
+    }
+    ServerReturnedPlayerGame(req_result) -> {
+      case req_result {
+        Ok(player_game) -> {
+          let new_context = Context(..context, player_game:)
+          let join_game_effect =
+            shared.send_event(
+              context.ws,
+              app_events.JoinGame(context.game, player_game),
+            )
+          #(new_context, model, join_game_effect)
+        }
+        Error(err) -> {
+          io.println("no player game means not part of game, go back to start")
+          #(context, model, modem.push("/", None, None))
+        }
+      }
+    }
   }
+}
+
+fn get_player_game(player_id: Uuid, game_code: String) {
+  let url =
+    "/api/game/" <> game_code <> "/player/" <> player_id |> uuid.to_string()
+  rsvp.get(
+    url,
+    rsvp.expect_json(app_player.player_game_decoder(), ServerReturnedPlayerGame),
+  )
 }
 
 fn update_player_game(player_game: PlayerGame, value: String) {
@@ -90,6 +150,10 @@ pub fn handle_app_event(
   event: app_events.AppEvent,
 ) {
   case event {
+    app_events.UpdatePlayerList(players) -> {
+      let new_context = Context(..context, players:)
+      #(new_context, model, effect.none())
+    }
     app_events.RoomUpdatedGame(game) -> {
       io.println("room got updaterd?")
       #(Context(..context, game:), model, effect.none())
